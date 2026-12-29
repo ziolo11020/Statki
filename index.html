@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Statki Online — Bitwa Morska</title>
+  <style>
+    :root {
+      --bg: #071422;
+      --panel: #0d2137;
+      --border: #1e4268;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --hit: #ef4444;
+      --sunk: #991b1b;
+      --miss: #475569;
+      --ship: #10b981;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      background: radial-gradient(circle at top, #0f2942 0%, var(--bg) 70%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+      color: var(--accent);
+      text-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+    }
+
+    .card {
+      background: rgba(13, 33, 55, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      max-width: 960px;
+      width: 100%;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    .hidden { display: none !important; }
+
+    .lobby {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 400px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    button {
+      background: var(--accent);
+      color: #04111d;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+
+    button:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #1e3a5f; color: var(--text); border: 1px solid var(--border); }
+    button.secondary:hover:not(:disabled) { background: #264b7a; }
+
+    input {
+      background: #06121f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 1rem;
+      text-align: center;
+      text-transform: uppercase;
+      letter-spacing: 3px;
+    }
+
+    .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; }
+
+    .status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #06121f;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+    }
+
+    .badge {
+      background: #13314f;
+      color: var(--accent);
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-family: monospace;
+      font-size: 1.05rem;
+      letter-spacing: 2px;
+    }
+
+    .msg {
+      font-weight: 600;
+      font-size: 1rem;
+      color: #fde047;
+    }
+
+    .boards {
+      display: flex;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+
+    .board-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .board-wrap h3 {
+      font-size: 1rem;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(10, 32px);
+      grid-template-rows: repeat(10, 32px);
+      gap: 2px;
+      background: #06121f;
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      user-select: none;
+    }
+
+    @media (max-width: 440px) {
+      .grid { grid-template-columns: repeat(10, 28px); grid-template-rows: repeat(10, 28px); }
+    }
+
+    .cell {
+      background: #0f2a47;
+      border-radius: 3px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+
+    .cell:hover { background: #1c446e; }
+    .cell.ship { background: var(--ship); }
+    .cell.miss { background: var(--miss); color: #cbd5e1; }
+    .cell.miss::after { content: "•"; font-size: 1.2rem; }
+    .cell.hit { background: var(--hit); color: #fff; }
+    .cell.hit::after { content: "✕"; }
+    .cell.sunk { background: var(--sunk); color: #fecaca; }
+    .cell.sunk::after { content: "☠"; font-size: 0.85rem; }
+    .cell.preview { background: rgba(16, 185, 129, 0.55); }
+    .cell.preview-bad { background: rgba(239, 68, 68, 0.55); }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+
+    .error { color: #f87171; font-size: 0.9rem; min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <h1>⚓ Statki Online</h1>
+
+  <div class="card">
+    <!-- LOBBY -->
+    <div id="lobby" class="lobby">
+      <p style="color: var(--muted); font-size: 0.95rem;">
+        Utwórz pokój i przekaż kod drugiemu graczowi, albo dołącz do istniejącego.
+      </p>
+      <button id="btnCreate">Utwórz nowy pokój</button>
+      <div style="color: var(--muted); font-size: 0.85rem;">— lub —</div>
+      <div class="row">
+        <input id="roomInput" type="text" maxlength="6" placeholder="KOD" />
+        <button id="btnJoin" class="secondary">Dołącz</button>
+      </div>
+      <div id="lobbyError" class="error"></div>
+      <div id="authStatus" style="font-size: 0.8rem; color: var(--muted);">Łączenie z Firebase...</div>
+    </div>
+
+    <!-- GRA -->
+    <div id="game" class="hidden">
+      <div class="status-bar">
+        <div>Pokój: <span id="roomCodeBadge" class="badge">------</span></div>
+        <div id="statusMsg" class="msg">Rozstaw swoje statki</div>
+        <button id="btnLeave" class="secondary" style="padding: 6px 12px; font-size: 0.85rem;">Wyjdź</button>
+      </div>
+
+      <div id="setupControls" class="controls">
+        <button id="btnRotate" class="secondary">Obrót: POZIOMO (R)</button>
+        <button id="btnRandom" class="secondary">Losuj flotę</button>
+        <button id="btnClear" class="secondary">Wyczyść</button>
+        <button id="btnReady" disabled>Gotowy do bitwy!</button>
+      </div>
+
+      <div id="endControls" class="controls hidden">
+        <button id="btnRematch">Rewanż</button>
+      </div>
+
+      <div class="boards">
+        <div class="board-wrap">
+          <h3>Twoja flota</h3>
+          <div id="myBoard" class="grid"></div>
+        </div>
+        <div class="board-wrap">
+          <h3>Plansza przeciwnika</h3>
+          <div id="enemyBoard" class="grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, set, get, update, onValue, off
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyAUMy-SMETsUZwgdL5PIY6K7CgZJJFm9HU",
+      authDomain: "statki-78757.firebaseapp.com",
+      databaseURL: "https://statki-78757-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId: "statki-78757",
+      storageBucket: "statki-78757.firebasestorage.app",
+      messagingSenderId: "1062887620201",
+      appId: "1:1062887620201:web:e665f9426b6e7c1e63acf8",
+      measurementId: "G-6GWLZBS8FF"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // Flota: 4, 3, 3, 2, 2, 2, 1, 1, 1, 1 (klasyczna 20 pól)
+    const FLEET = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+    const SIZE = 10;
+
+    let myUid = null;
+    let roomId = null;
+    let myRole = null; // 'p1' lub 'p2'
+    let roomRef = null;
+    let roomUnsub = null;
+    let currentRoom = null;
+
+    // Stan rozstawiania
+    let myShips = []; // tablica { cells: [[r,c],...], size }
+    let horizontal = true;
+    let isReadyLocal = false;
+
+    // Elementy DOM
+    const lobbyEl = document.getElementById("lobby");
+    const gameEl = document.getElementById("game");
+    const authStatus = document.getElementById("authStatus");
+    const lobbyError = document.getElementById("lobbyError");
+    const roomInput = document.getElementById("roomInput");
+    const roomCodeBadge = document.getElementById("roomCodeBadge");
+    const statusMsg = document.getElementById("statusMsg");
+    const setupControls = document.getElementById("setupControls");
+    const endControls = document.getElementById("endControls");
+    const btnRotate = document.getElementById("btnRotate");
+    const btnReady = document.getElementById("btnReady");
+    const myBoardEl = document.getElementById("myBoard");
+    const enemyBoardEl = document.getElementById("enemyBoard");
+
+    // Logowanie anonimowe
+    signInAnonymously(auth)
+      .then((cred) => {
+        myUid = cred.user.uid;
+        authStatus.textContent = "Połączono z Firebase ✔";
+        authStatus.style.color = "#34d399";
+      })
+      .catch((err) => {
+        authStatus.textContent = "Błąd logowania: " + err.message;
+        authStatus.style.color = "#f87171";
+      });
+
+    // Pomocnicze
+    const key = (r, c) => `${r}_${c}`;
+    const genCode = () => {
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+    };
+
+    function getOccupiedSet(ships) {
+      const s = new Set();
+      ships.forEach(ship => ship.cells.forEach(([r, c]) => s.add(key(r, c))));
+      return s;
+    }
+
+    function canPlace(ships, r, c, size, horiz) {
+      const occ = getOccupiedSet(ships);
+      const cells = [];
+      for (let i = 0; i < size; i++) {
+        const nr = horiz ? r : r + i;
+        const nc = horiz ? c + i : c;
+        if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return null;
+        // Sprawdź odstęp 1 kratki wokół
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            if (occ.has(key(nr + dr, nc + dc))) return null;
+          }
+        }
+        cells.push([nr, nc]);
+      }
+      return cells;
+    }
+
+    function randomFleet() {
+      for (let attempt = 0; attempt < 200; attempt++) {
+        const placed = [];
+        let ok = true;
+        for (const size of FLEET) {
+          let done = false;
+          for (let tries = 0; tries < 100; tries++) {
+            const h = Math.random() < 0.5;
+            const r = Math.floor(Math.random() * SIZE);
+            const c = Math.floor(Math.random() * SIZE);
+            const cells = canPlace(placed, r, c, size, h);
+            if (cells) {
+              placed.push({ size, cells });
+              done = true;
+              break;
+            }
+          }
+          if (!done) { ok = false; break; }
+        }
+        if (ok) return placed;
+      }
+      return [];
+    }
+
+    // Budowanie plansz
+    function createGrid(el, isEnemy) {
+      el.innerHTML = "";
+      for (let r = 0; r < SIZE; r++) {
+        for (let c = 0; c < SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          if (!isEnemy) {
+            cell.addEventListener("mouseenter", () => onMyHover(r, c));
+            cell.addEventListener("mouseleave", clearPreview);
+            cell.addEventListener("click", () => onMyClick(r, c));
+          } else {
+            cell.addEventListener("click", () => onEnemyClick(r, c));
+          }
+          el.appendChild(cell);
+        }
+      }
+    }
+
+    createGrid(myBoardEl, false);
+    createGrid(enemyBoardEl, true);
+
+    function getCell(gridEl, r, c) {
+      return gridEl.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+    }
+
+    function clearPreview() {
+      myBoardEl.querySelectorAll(".preview, .preview-bad").forEach(el => {
+        el.classList.remove("preview", "preview-bad");
+      });
+    }
+
+    function onMyHover(r, c) {
+      if (isReadyLocal || (currentRoom && currentRoom.phase !== "setup")) return;
+      if (myShips.length >= FLEET.length) return;
+      clearPreview();
+      const size = FLEET[myShips.length];
+      const valid = canPlace(myShips, r, c, size, horizontal);
+      for (let i = 0; i < size; i++) {
+        const nr = horizontal ? r : r + i;
+        const nc = horizontal ? c + i : c;
+        const el = getCell(myBoardEl, nr, nc);
+        if (el) el.classList.add(valid ? "preview" : "preview-bad");
+      }
+    }
+
+    function onMyClick(r, c) {
+      if (isReadyLocal || (currentRoom && currentRoom.phase !== "setup")) return;
+      if (myShips.length >= FLEET.length) return;
+      const size = FLEET[myShips.length];
+      const cells = canPlace(myShips, r, c, size, horizontal);
+      if (cells) {
+        myShips.push({ size, cells });
+        clearPreview();
+        renderBoards();
+        btnReady.disabled = myShips.length !== FLEET.length;
+      }
+    }
+
+    // Lobby akcje
+    document.getElementById("btnCreate").addEventListener("click", async () => {
+      if (!myUid) return;
+      lobbyError.textContent = "";
+      const code = genCode();
+      const newRoomRef = ref(db, `rooms/${code}`);
+      try {
+        await set(newRoomRef, {
+          player1Uid: myUid,
+          phase: "setup",
+          turn: "p1",
+          p1Ready: false,
+          p2Ready: false,
+          winner: null
+        });
+        enterRoom(code, "p1");
+      } catch (e) {
+        lobbyError.textContent = "Błąd: " + e.message;
+      }
+    });
+
+    document.getElementById("btnJoin").addEventListener("click", async () => {
+      if (!myUid) return;
+      lobbyError.textContent = "";
+      const code = roomInput.value.trim().toUpperCase();
+      if (code.length < 4) {
+        lobbyError.textContent = "Wpisz poprawny kod pokoju.";
+        return;
+      }
+      const rRef = ref(db, `rooms/${code}`);
+      try {
+        const snap = await get(rRef);
+        if (!snap.exists()) {
+          lobbyError.textContent = "Pokój nie istnieje.";
+          return;
+        }
+        const data = snap.val();
+        if (data.player1Uid === myUid) {
+          enterRoom(code, "p1");
+        } else if (!data.player2Uid || data.player2Uid === myUid) {
+          await update(rRef, { player2Uid: myUid });
+          enterRoom(code, "p2");
+        } else {
+          lobbyError.textContent = "Pokój jest już pełny.";
+        }
+      } catch (e) {
+        lobbyError.textContent = "Błąd: " + e.message;
+      }
+    });
+
+    function enterRoom(code, role) {
+      roomId = code;
+      myRole = role;
+      roomRef = ref(db, `rooms/${code}`);
+      roomCodeBadge.textContent = code;
+      lobbyEl.classList.add("hidden");
+      gameEl.classList.remove("hidden");
+      myShips = [];
+      isReadyLocal = false;
+      btnReady.disabled = true;
+
+      if (roomUnsub) off(roomRef);
+      onValue(roomRef, (snap) => {
+        if (!snap.exists()) return;
+        currentRoom = snap.val();
+        syncUI();
+      });
+    }
+
+    document.getElementById("btnLeave").addEventListener("click", () => {
+      if (roomRef) off(roomRef);
+      roomRef = null;
+      roomId = null;
+      currentRoom = null;
+      gameEl.classList.add("hidden");
+      lobbyEl.classList.remove("hidden");
+    });
+
+    btnRotate.addEventListener("click", toggleRotate);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "r" || e.key === "R") toggleRotate();
+    });
+    function toggleRotate() {
+      horizontal = !horizontal;
+      btnRotate.textContent = `Obrót: ${horizontal ? "POZIOMO" : "PIONOWO"} (R)`;
+    }
+
+    document.getElementById("btnRandom").addEventListener("click", () => {
+      if (isReadyLocal) return;
+      myShips = randomFleet();
+      btnReady.disabled = myShips.length !== FLEET.length;
+      renderBoards();
+    });
+
+    document.getElementById("btnClear").addEventListener("click", () => {
+      if (isReadyLocal) return;
+      myShips = [];
+      btnReady.disabled = true;
+      renderBoards();
+    });
+
+    btnReady.addEventListener("click", async () => {
+      if (myShips.length !== FLEET.length || !roomRef) return;
+      isReadyLocal = true;
+      btnReady.disabled = true;
+
+      const shipObj = {};
+      myShips.forEach((s, idx) => {
+        shipObj[idx] = s.cells.map(([r, c]) => key(r, c));
+      });
+
+      const updates = {};
+      updates[`${myRole}Ships`] = shipObj;
+      updates[`${myRole}Ready`] = true;
+
+      const otherReady = myRole === "p1" ? currentRoom.p2Ready : currentRoom.p1Ready;
+      if (otherReady) {
+        updates.phase = "playing";
+        updates.turn = "p1";
+      }
+      await update(roomRef, updates);
+    });
+
+    document.getElementById("btnRematch").addEventListener("click", async () => {
+      if (!roomRef) return;
+      isReadyLocal = false;
+      myShips = [];
+      await update(roomRef, {
+        phase: "setup",
+        turn: "p1",
+        p1Ready: false,
+        p2Ready: false,
+        p1Ships: null,
+        p2Ships: null,
+        p1Shots: null,
+        p2Shots: null,
+        winner: null
+      });
+    });
+
+    async function onEnemyClick(r, c) {
+      if (!currentRoom || currentRoom.phase !== "playing") return;
+      if (currentRoom.turn !== myRole) return;
+      const myShotsKey = `${myRole}Shots`;
+      const myShots = currentRoom[myShotsKey] || {};
+      const k = key(r, c);
+      if (myShots[k]) return; // już strzelane
+
+      const enemyRole = myRole === "p1" ? "p2" : "p1";
+      const enemyShips = Object.values(currentRoom[`${enemyRole}Ships`] || {});
+      const isHit = enemyShips.some(cells => cells.includes(k));
+
+      const updates = {};
+      updates[`${myShotsKey}/${k}`] = isHit ? "hit" : "miss";
+
+      if (isHit) {
+        // Sprawdź czy wszystkie statki wroga zatopione
+        const allEnemyCells = enemyShips.flat();
+        const allHit = allEnemyCells.every(cell => cell === k || myShots[cell] === "hit");
+        if (allHit) {
+          updates.phase = "ended";
+          updates.winner = myRole;
+        }
+        // Trafienie = gracz strzela dalej (turn się nie zmienia)
+      } else {
+        updates.turn = enemyRole;
+      }
+      await update(roomRef, updates);
+    }
+
+    function syncUI() {
+      if (!currentRoom) return;
+      const p = currentRoom.phase;
+
+      if (p === "setup") {
+        setupControls.classList.remove("hidden");
+        endControls.classList.add("hidden");
+        const meReady = currentRoom[`${myRole}Ready`];
+        if (!currentRoom.player2Uid && myRole === "p1") {
+          statusMsg.textContent = "Czekam na drugiego gracza (podaj kod)...";
+        } else if (meReady) {
+          statusMsg.textContent = "Jesteś gotowy! Czekam na przeciwnika...";
+        } else {
+          statusMsg.textContent = `Rozstaw statki (${myShips.length}/${FLEET.length})`;
+        }
+      } else if (p === "playing") {
+        setupControls.classList.add("hidden");
+        endControls.classList.add("hidden");
+        if (currentRoom.turn === myRole) {
+          statusMsg.textContent = "TWOJA TURA — strzelaj w planszę przeciwnika!";
+          statusMsg.style.color = "#34d399";
+        } else {
+          statusMsg.textContent = "Tura przeciwnika...";
+          statusMsg.style.color = "#fde047";
+        }
+      } else if (p === "ended") {
+        setupControls.classList.add("hidden");
+        endControls.classList.remove("hidden");
+        if (currentRoom.winner === myRole) {
+          statusMsg.textContent = "WYGRANA! Zatopiłeś całą flotę wroga! 🎉";
+          statusMsg.style.color = "#34d399";
+        } else {
+          statusMsg.textContent = "PRZEGRANA. Przeciwnik zatopił Twoją flotę.";
+          statusMsg.style.color = "#f87171";
+        }
+      }
+
+      renderBoards();
+    }
+
+    function getSunkCells(shipsObj, shotsObj) {
+      const sunk = new Set();
+      if (!shipsObj || !shotsObj) return sunk;
+      Object.values(shipsObj).forEach(cells => {
+        if (cells.every(k => shotsObj[k] === "hit")) {
+          cells.forEach(k => sunk.add(k));
+        }
+      });
+      return sunk;
+    }
+
+    function renderBoards() {
+      // 1. Moja plansza
+      const myCells = myBoardEl.querySelectorAll(".cell");
+      myCells.forEach(el => el.className = "cell");
+
+      const myLocalOcc = getOccupiedSet(myShips);
+      myLocalOcc.forEach(k => {
+        const [r, c] = k.split("_");
+        getCell(myBoardEl, r, c)?.classList.add("ship");
+      });
+
+      if (currentRoom) {
+        const enemyRole = myRole === "p1" ? "p2" : "p1";
+        const enemyShots = currentRoom[`${enemyRole}Shots`] || {};
+        const mySunk = getSunkCells(currentRoom[`${myRole}Ships`], enemyShots);
+        Object.entries(enemyShots).forEach(([k, val]) => {
+          const [r, c] = k.split("_");
+          const cell = getCell(myBoardEl, r, c);
+          if (cell) cell.classList.add(mySunk.has(k) ? "sunk" : val);
+        });
+      }
+
+      // 2. Plansza przeciwnika
+      const enemyCells = enemyBoardEl.querySelectorAll(".cell");
+      enemyCells.forEach(el => el.className = "cell");
+
+      if (currentRoom) {
+        const enemyRole = myRole === "p1" ? "p2" : "p1";
+        const myShots = currentRoom[`${myRole}Shots`] || {};
+        const enemySunk = getSunkCells(currentRoom[`${enemyRole}Ships`], myShots);
+        Object.entries(myShots).forEach(([k, val]) => {
+          const [r, c] = k.split("_");
+          const cell = getCell(enemyBoardEl, r, c);
+          if (cell) cell.classList.add(enemySunk.has(k) ? "sunk" : val);
+        });
+      }
+    }
+  </script>
+</body>
+</html>
