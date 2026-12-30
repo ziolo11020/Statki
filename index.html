@@ -29,6 +29,7 @@
       flex-direction: column;
       align-items: center;
       padding: 16px;
+      overflow-x: hidden;
     }
 
     h1 {
@@ -48,6 +49,8 @@
       max-width: 960px;
       width: 100%;
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      position: relative;
+      z-index: 2;
     }
 
     .hidden { display: none !important; }
@@ -121,6 +124,56 @@
       color: #fde047;
     }
 
+    /* Dok ze statkami do przeciągania */
+    .ship-dock {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      justify-content: center;
+      align-items: center;
+      background: #06121f;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 16px;
+      min-height: 58px;
+    }
+
+    .dock-hint {
+      width: 100%;
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .ship-token {
+      display: inline-flex;
+      gap: 2px;
+      padding: 4px;
+      background: rgba(16, 185, 129, 0.15);
+      border: 2px solid var(--ship);
+      border-radius: 6px;
+      cursor: grab;
+      transition: transform 0.12s, box-shadow 0.12s;
+      user-select: none;
+    }
+
+    .ship-token:active { cursor: grabbing; }
+    .ship-token:hover { transform: scale(1.05); }
+    .ship-token.selected {
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+      border-color: var(--accent);
+      transform: scale(1.08);
+    }
+
+    .ship-token-cell {
+      width: 18px;
+      height: 18px;
+      background: var(--ship);
+      border-radius: 2px;
+    }
+
     .boards {
       display: flex;
       justify-content: center;
@@ -150,8 +203,20 @@
       background: #06121f;
       padding: 6px;
       border-radius: 8px;
-      border: 1px solid var(--border);
+      border: 3px solid var(--border);
       user-select: none;
+      transition: border-color 0.25s, box-shadow 0.25s;
+    }
+
+    /* Podświetlenie konturu planszy */
+    .grid.turn-active {
+      border-color: #22c55e;
+      box-shadow: 0 0 22px rgba(34, 197, 94, 0.65);
+    }
+
+    .grid.turn-waiting {
+      border-color: #eab308;
+      box-shadow: 0 0 20px rgba(234, 179, 8, 0.55);
     }
 
     @media (max-width: 440px) {
@@ -178,8 +243,8 @@
     .cell.hit::after { content: "✕"; }
     .cell.sunk { background: var(--sunk); color: #fecaca; }
     .cell.sunk::after { content: "☠"; font-size: 0.85rem; }
-    .cell.preview { background: rgba(16, 185, 129, 0.55); }
-    .cell.preview-bad { background: rgba(239, 68, 68, 0.55); }
+    .cell.preview { background: rgba(16, 185, 129, 0.6); }
+    .cell.preview-bad { background: rgba(239, 68, 68, 0.6); }
 
     .controls {
       display: flex;
@@ -190,9 +255,64 @@
     }
 
     .error { color: #f87171; font-size: 0.9rem; min-height: 1.2em; }
+
+    /* Konfetti */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 50;
+    }
+
+    /* Ekran przegranego */
+    .loser-banner {
+      text-align: center;
+      padding: 16px;
+      margin-bottom: 14px;
+      background: rgba(153, 27, 27, 0.28);
+      border: 2px solid #ef4444;
+      border-radius: 12px;
+      animation: popIn 0.35s ease;
+    }
+
+    .loser-banner .finger {
+      font-size: 4.5rem;
+      line-height: 1.1;
+    }
+
+    .loser-banner .loser-text {
+      font-size: 2.2rem;
+      font-weight: 900;
+      letter-spacing: 5px;
+      color: #f87171;
+      text-transform: uppercase;
+      margin-top: 6px;
+    }
+
+    .winner-banner {
+      text-align: center;
+      padding: 16px;
+      margin-bottom: 14px;
+      background: rgba(16, 185, 129, 0.22);
+      border: 2px solid #22c55e;
+      border-radius: 12px;
+      font-size: 1.8rem;
+      font-weight: 900;
+      color: #4ade80;
+      letter-spacing: 3px;
+      animation: popIn 0.35s ease;
+    }
+
+    @keyframes popIn {
+      from { transform: scale(0.75); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
   </style>
 </head>
 <body>
+  <canvas id="confettiCanvas"></canvas>
   <h1>⚓ Statki Online</h1>
 
   <div class="card">
@@ -219,11 +339,21 @@
         <button id="btnLeave" class="secondary" style="padding: 6px 12px; font-size: 0.85rem;">Wyjdź</button>
       </div>
 
-      <div id="setupControls" class="controls">
-        <button id="btnRotate" class="secondary">Obrót: POZIOMO (R)</button>
-        <button id="btnRandom" class="secondary">Losuj flotę</button>
-        <button id="btnClear" class="secondary">Wyczyść</button>
-        <button id="btnReady" disabled>Gotowy do bitwy!</button>
+      <!-- Banery końca gry -->
+      <div id="winnerBanner" class="winner-banner hidden">🏆 ZWYCIĘSTWO! 🏆</div>
+      <div id="loserBanner" class="loser-banner hidden">
+        <div class="finger">🖕</div>
+        <div class="loser-text">LOOOSER</div>
+      </div>
+
+      <div id="setupControls">
+        <div class="controls">
+          <button id="btnRotate" class="secondary">Obrót: POZIOMO (R)</button>
+          <button id="btnRandom" class="secondary">Losuj flotę</button>
+          <button id="btnClear" class="secondary">Wyczyść</button>
+          <button id="btnReady" disabled>Gotowy do bitwy!</button>
+        </div>
+        <div id="shipDock" class="ship-dock"></div>
       </div>
 
       <div id="endControls" class="controls hidden">
@@ -265,21 +395,83 @@
     const auth = getAuth(app);
     const db = getDatabase(app);
 
-    // Flota: 4, 3, 3, 2, 2, 2, 1, 1, 1, 1 (klasyczna 20 pól)
-    const FLEET = [4, 3, 3, 2, 2, 2, 1, 1, 1, 1];
+    const FLEET_DEF = [
+      { id: 0, size: 4 },
+      { id: 1, size: 3 },
+      { id: 2, size: 3 },
+      { id: 3, size: 2 },
+      { id: 4, size: 2 },
+      { id: 5, size: 2 },
+      { id: 6, size: 1 },
+      { id: 7, size: 1 },
+      { id: 8, size: 1 },
+      { id: 9, size: 1 }
+    ];
     const SIZE = 10;
 
     let myUid = null;
     let roomId = null;
-    let myRole = null; // 'p1' lub 'p2'
+    let myRole = null;
     let roomRef = null;
-    let roomUnsub = null;
     let currentRoom = null;
 
     // Stan rozstawiania
-    let myShips = []; // tablica { cells: [[r,c],...], size }
+    let myShips = []; // { id, size, cells: [[r,c],...] }
     let horizontal = true;
+    let selectedShipId = null;
+    let draggedShipId = null;
     let isReadyLocal = false;
+
+    // Konfetti
+    const confettiCanvas = document.getElementById("confettiCanvas");
+    const cCtx = confettiCanvas.getContext("2d");
+    let confettiParticles = [];
+    let confettiRaf = null;
+
+    function startConfetti() {
+      stopConfetti();
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+      const colors = ["#22c55e", "#38bdf8", "#facc15", "#f43f5e", "#a855f7", "#fb923c"];
+      confettiParticles = Array.from({ length: 160 }, () => ({
+        x: Math.random() * confettiCanvas.width,
+        y: Math.random() * confettiCanvas.height - confettiCanvas.height,
+        w: 7 + Math.random() * 7,
+        h: 5 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        vx: (Math.random() - 0.5) * 4,
+        vy: 2.5 + Math.random() * 4,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.2
+      }));
+
+      const animate = () => {
+        cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+        confettiParticles.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += p.vrot;
+          if (p.y > confettiCanvas.height + 20) {
+            p.y = -20;
+            p.x = Math.random() * confettiCanvas.width;
+          }
+          cCtx.save();
+          cCtx.translate(p.x, p.y);
+          cCtx.rotate(p.rot);
+          cCtx.fillStyle = p.color;
+          cCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          cCtx.restore();
+        });
+        confettiRaf = requestAnimationFrame(animate);
+      };
+      animate();
+    }
+
+    function stopConfetti() {
+      if (confettiRaf) cancelAnimationFrame(confettiRaf);
+      confettiRaf = null;
+      cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    }
 
     // Elementy DOM
     const lobbyEl = document.getElementById("lobby");
@@ -290,7 +482,10 @@
     const roomCodeBadge = document.getElementById("roomCodeBadge");
     const statusMsg = document.getElementById("statusMsg");
     const setupControls = document.getElementById("setupControls");
+    const shipDockEl = document.getElementById("shipDock");
     const endControls = document.getElementById("endControls");
+    const winnerBanner = document.getElementById("winnerBanner");
+    const loserBanner = document.getElementById("loserBanner");
     const btnRotate = document.getElementById("btnRotate");
     const btnReady = document.getElementById("btnReady");
     const myBoardEl = document.getElementById("myBoard");
@@ -308,7 +503,6 @@
         authStatus.style.color = "#f87171";
       });
 
-    // Pomocnicze
     const key = (r, c) => `${r}_${c}`;
     const genCode = () => {
       const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -328,7 +522,6 @@
         const nr = horiz ? r : r + i;
         const nc = horiz ? c + i : c;
         if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE) return null;
-        // Sprawdź odstęp 1 kratki wokół
         for (let dr = -1; dr <= 1; dr++) {
           for (let dc = -1; dc <= 1; dc++) {
             if (occ.has(key(nr + dr, nc + dc))) return null;
@@ -343,15 +536,15 @@
       for (let attempt = 0; attempt < 200; attempt++) {
         const placed = [];
         let ok = true;
-        for (const size of FLEET) {
+        for (const def of FLEET_DEF) {
           let done = false;
           for (let tries = 0; tries < 100; tries++) {
             const h = Math.random() < 0.5;
             const r = Math.floor(Math.random() * SIZE);
             const c = Math.floor(Math.random() * SIZE);
-            const cells = canPlace(placed, r, c, size, h);
+            const cells = canPlace(placed, r, c, def.size, h);
             if (cells) {
-              placed.push({ size, cells });
+              placed.push({ id: def.id, size: def.size, cells });
               done = true;
               break;
             }
@@ -363,7 +556,58 @@
       return [];
     }
 
-    // Budowanie plansz
+    function renderDock() {
+      const placedIds = new Set(myShips.map(s => s.id));
+      const remaining = FLEET_DEF.filter(d => !placedIds.has(d.id));
+      shipDockEl.innerHTML = "";
+
+      if (remaining.length === 0) {
+        const done = document.createElement("div");
+        done.className = "dock-hint";
+        done.style.color = "#34d399";
+        done.textContent = "Cała flota rozstawiona! Kliknij „Gotowy do bitwy!” (lub kliknij statek na planszy, aby go zdjąć).";
+        shipDockEl.appendChild(done);
+        return;
+      }
+
+      const hint = document.createElement("div");
+      hint.className = "dock-hint";
+      hint.textContent = "Przeciągnij dowolny statek na planszę (lub kliknij go i wskaż pole). Kliknięcie statku na planszy zdejmuje go.";
+      shipDockEl.appendChild(hint);
+
+      remaining.forEach(def => {
+        const token = document.createElement("div");
+        token.className = "ship-token" + (selectedShipId === def.id ? " selected" : "");
+        token.draggable = !isReadyLocal;
+        token.title = `Statek ${def.size}-masztowy`;
+
+        for (let i = 0; i < def.size; i++) {
+          const sq = document.createElement("div");
+          sq.className = "ship-token-cell";
+          token.appendChild(sq);
+        }
+
+        token.addEventListener("dragstart", (e) => {
+          draggedShipId = def.id;
+          selectedShipId = def.id;
+          e.dataTransfer.setData("text/plain", String(def.id));
+        });
+
+        token.addEventListener("dragend", () => {
+          draggedShipId = null;
+          clearPreview();
+        });
+
+        token.addEventListener("click", () => {
+          if (isReadyLocal) return;
+          selectedShipId = selectedShipId === def.id ? null : def.id;
+          renderDock();
+        });
+
+        shipDockEl.appendChild(token);
+      });
+    }
+
     function createGrid(el, isEnemy) {
       el.innerHTML = "";
       for (let r = 0; r < SIZE; r++) {
@@ -373,9 +617,21 @@
           cell.dataset.r = r;
           cell.dataset.c = c;
           if (!isEnemy) {
-            cell.addEventListener("mouseenter", () => onMyHover(r, c));
+            cell.addEventListener("mouseenter", () => showPreview(r, c, selectedShipId));
             cell.addEventListener("mouseleave", clearPreview);
             cell.addEventListener("click", () => onMyClick(r, c));
+            cell.addEventListener("dragover", (e) => {
+              e.preventDefault();
+              showPreview(r, c, draggedShipId ?? selectedShipId);
+            });
+            cell.addEventListener("dragleave", clearPreview);
+            cell.addEventListener("drop", (e) => {
+              e.preventDefault();
+              const id = Number(e.dataTransfer.getData("text/plain") || draggedShipId);
+              if (!Number.isNaN(id)) placeShipById(id, r, c);
+              draggedShipId = null;
+              clearPreview();
+            });
           } else {
             cell.addEventListener("click", () => onEnemyClick(r, c));
           }
@@ -397,13 +653,15 @@
       });
     }
 
-    function onMyHover(r, c) {
+    function showPreview(r, c, shipId) {
       if (isReadyLocal || (currentRoom && currentRoom.phase !== "setup")) return;
-      if (myShips.length >= FLEET.length) return;
+      if (shipId === null || shipId === undefined) return;
+      const def = FLEET_DEF.find(d => d.id === shipId);
+      if (!def || myShips.some(s => s.id === shipId)) return;
+
       clearPreview();
-      const size = FLEET[myShips.length];
-      const valid = canPlace(myShips, r, c, size, horizontal);
-      for (let i = 0; i < size; i++) {
+      const valid = canPlace(myShips, r, c, def.size, horizontal);
+      for (let i = 0; i < def.size; i++) {
         const nr = horizontal ? r : r + i;
         const nc = horizontal ? c + i : c;
         const el = getCell(myBoardEl, nr, nc);
@@ -411,16 +669,33 @@
       }
     }
 
+    function placeShipById(shipId, r, c) {
+      if (isReadyLocal || (currentRoom && currentRoom.phase !== "setup")) return;
+      const def = FLEET_DEF.find(d => d.id === shipId);
+      if (!def || myShips.some(s => s.id === shipId)) return;
+      const cells = canPlace(myShips, r, c, def.size, horizontal);
+      if (!cells) return;
+      myShips.push({ id: def.id, size: def.size, cells });
+      selectedShipId = null;
+      btnReady.disabled = myShips.length !== FLEET_DEF.length;
+      renderDock();
+      renderBoards();
+    }
+
     function onMyClick(r, c) {
       if (isReadyLocal || (currentRoom && currentRoom.phase !== "setup")) return;
-      if (myShips.length >= FLEET.length) return;
-      const size = FLEET[myShips.length];
-      const cells = canPlace(myShips, r, c, size, horizontal);
-      if (cells) {
-        myShips.push({ size, cells });
-        clearPreview();
+      // Jeśli kliknięto istniejący statek — zdejmij go z planszy z powrotem do doku
+      const idx = myShips.findIndex(s => s.cells.some(([sr, sc]) => sr === r && sc === c));
+      if (idx !== -1 && selectedShipId === null) {
+        const removed = myShips.splice(idx, 1)[0];
+        selectedShipId = removed.id;
+        btnReady.disabled = true;
+        renderDock();
         renderBoards();
-        btnReady.disabled = myShips.length !== FLEET.length;
+        return;
+      }
+      if (selectedShipId !== null) {
+        placeShipById(selectedShipId, r, c);
       }
     }
 
@@ -482,10 +757,13 @@
       lobbyEl.classList.add("hidden");
       gameEl.classList.remove("hidden");
       myShips = [];
+      selectedShipId = null;
       isReadyLocal = false;
       btnReady.disabled = true;
+      stopConfetti();
+      renderDock();
 
-      if (roomUnsub) off(roomRef);
+      off(roomRef);
       onValue(roomRef, (snap) => {
         if (!snap.exists()) return;
         currentRoom = snap.val();
@@ -495,6 +773,7 @@
 
     document.getElementById("btnLeave").addEventListener("click", () => {
       if (roomRef) off(roomRef);
+      stopConfetti();
       roomRef = null;
       roomId = null;
       currentRoom = null;
@@ -514,20 +793,25 @@
     document.getElementById("btnRandom").addEventListener("click", () => {
       if (isReadyLocal) return;
       myShips = randomFleet();
-      btnReady.disabled = myShips.length !== FLEET.length;
+      selectedShipId = null;
+      btnReady.disabled = myShips.length !== FLEET_DEF.length;
+      renderDock();
       renderBoards();
     });
 
     document.getElementById("btnClear").addEventListener("click", () => {
       if (isReadyLocal) return;
       myShips = [];
+      selectedShipId = null;
       btnReady.disabled = true;
+      renderDock();
       renderBoards();
     });
 
     btnReady.addEventListener("click", async () => {
-      if (myShips.length !== FLEET.length || !roomRef) return;
+      if (myShips.length !== FLEET_DEF.length || !roomRef) return;
       isReadyLocal = true;
+      selectedShipId = null;
       btnReady.disabled = true;
 
       const shipObj = {};
@@ -549,8 +833,12 @@
 
     document.getElementById("btnRematch").addEventListener("click", async () => {
       if (!roomRef) return;
+      stopConfetti();
       isReadyLocal = false;
       myShips = [];
+      selectedShipId = null;
+      btnReady.disabled = true;
+      renderDock();
       await update(roomRef, {
         phase: "setup",
         turn: "p1",
@@ -570,7 +858,7 @@
       const myShotsKey = `${myRole}Shots`;
       const myShots = currentRoom[myShotsKey] || {};
       const k = key(r, c);
-      if (myShots[k]) return; // już strzelane
+      if (myShots[k]) return;
 
       const enemyRole = myRole === "p1" ? "p2" : "p1";
       const enemyShips = Object.values(currentRoom[`${enemyRole}Ships`] || {});
@@ -580,14 +868,12 @@
       updates[`${myShotsKey}/${k}`] = isHit ? "hit" : "miss";
 
       if (isHit) {
-        // Sprawdź czy wszystkie statki wroga zatopione
         const allEnemyCells = enemyShips.flat();
         const allHit = allEnemyCells.every(cell => cell === k || myShots[cell] === "hit");
         if (allHit) {
           updates.phase = "ended";
           updates.winner = myRole;
         }
-        // Trafienie = gracz strzela dalej (turn się nie zmienia)
       } else {
         updates.turn = enemyRole;
       }
@@ -598,36 +884,59 @@
       if (!currentRoom) return;
       const p = currentRoom.phase;
 
+      enemyBoardEl.classList.remove("turn-active", "turn-waiting");
+      myBoardEl.classList.remove("turn-active", "turn-waiting");
+
       if (p === "setup") {
+        stopConfetti();
+        winnerBanner.classList.add("hidden");
+        loserBanner.classList.add("hidden");
         setupControls.classList.remove("hidden");
         endControls.classList.add("hidden");
         const meReady = currentRoom[`${myRole}Ready`];
         if (!currentRoom.player2Uid && myRole === "p1") {
           statusMsg.textContent = "Czekam na drugiego gracza (podaj kod)...";
+          statusMsg.style.color = "#fde047";
         } else if (meReady) {
           statusMsg.textContent = "Jesteś gotowy! Czekam na przeciwnika...";
+          statusMsg.style.color = "#fde047";
         } else {
-          statusMsg.textContent = `Rozstaw statki (${myShips.length}/${FLEET.length})`;
+          statusMsg.textContent = `Rozstaw statki (${myShips.length}/${FLEET_DEF.length})`;
+          statusMsg.style.color = "#38bdf8";
         }
+        renderDock();
       } else if (p === "playing") {
+        stopConfetti();
+        winnerBanner.classList.add("hidden");
+        loserBanner.classList.add("hidden");
         setupControls.classList.add("hidden");
         endControls.classList.add("hidden");
         if (currentRoom.turn === myRole) {
-          statusMsg.textContent = "TWOJA TURA — strzelaj w planszę przeciwnika!";
-          statusMsg.style.color = "#34d399";
+          statusMsg.textContent = "TWOJA TURA — strzelaj!";
+          statusMsg.style.color = "#4ade80";
+          enemyBoardEl.classList.add("turn-active");
+          myBoardEl.classList.add("turn-active");
         } else {
-          statusMsg.textContent = "Tura przeciwnika...";
-          statusMsg.style.color = "#fde047";
+          statusMsg.textContent = "Czekasz na ruch przeciwnika...";
+          statusMsg.style.color = "#facc15";
+          enemyBoardEl.classList.add("turn-waiting");
+          myBoardEl.classList.add("turn-waiting");
         }
       } else if (p === "ended") {
         setupControls.classList.add("hidden");
         endControls.classList.remove("hidden");
         if (currentRoom.winner === myRole) {
-          statusMsg.textContent = "WYGRANA! Zatopiłeś całą flotę wroga! 🎉";
-          statusMsg.style.color = "#34d399";
+          statusMsg.textContent = "WYGRANA! Zatopiłeś całą flotę wroga!";
+          statusMsg.style.color = "#4ade80";
+          winnerBanner.classList.remove("hidden");
+          loserBanner.classList.add("hidden");
+          if (!confettiRaf) startConfetti();
         } else {
-          statusMsg.textContent = "PRZEGRANA. Przeciwnik zatopił Twoją flotę.";
+          statusMsg.textContent = "PRZEGRANA.";
           statusMsg.style.color = "#f87171";
+          winnerBanner.classList.add("hidden");
+          loserBanner.classList.remove("hidden");
+          stopConfetti();
         }
       }
 
@@ -646,7 +955,6 @@
     }
 
     function renderBoards() {
-      // 1. Moja plansza
       const myCells = myBoardEl.querySelectorAll(".cell");
       myCells.forEach(el => el.className = "cell");
 
@@ -667,7 +975,6 @@
         });
       }
 
-      // 2. Plansza przeciwnika
       const enemyCells = enemyBoardEl.querySelectorAll(".cell");
       enemyCells.forEach(el => el.className = "cell");
 
